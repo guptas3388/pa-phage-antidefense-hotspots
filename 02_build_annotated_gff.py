@@ -1,25 +1,10 @@
 #!/usr/bin/env python3
-# -----------------------------------------------------------------------------
-# 02 - Build per-genome unified annotated GFF3 files
-# Methods section 2.2.6
-#
-# Writes one GFF3 per phage genome from DefenseFinder .prt coordinates, with the
-# genome FASTA appended. Functional labels use a hierarchical priority scheme in
-# which Pharokka annotations provide the baseline, superseded in order by
-# DefenseFinder anti-defense annotations, DefenseFinder orphan gene annotations,
-# and dbAPIS assignments. Pham assignments are carried separately as the
-# cluster= attribute rather than as a functional label.
-#
-# Note: genes are renumbered as ID=<genome>_<n>; these IDs are NOT the same as
-# the Prodigal gene IDs retained in the BED files (see check_prt_vs_gff_ids.py).
-#
-# In : DefenseFinder .prt files, genome FASTAs, Pharokka proteins summary,
-#      pham simplified_headers.tsv, DefenseFinder orphan + anti-defense tables,
-#      dbAPIS combined_results_unique_cleaned.tsv
-# Out: gff_updated_outputs_final/<genome>.gff  (+ three .log files)
-#
-# Paths below are absolute and must be edited for a new system.
-# -----------------------------------------------------------------------------
+# Makes the per-genome annotated GFF files (Methods 2.2.6).
+# Function label starts from Pharokka, then gets overwritten by
+# antidefense > orphan > dbAPIS if the gene is in those tables.
+# Pham goes in as cluster= rather than as the function.
+# Note: genes get renumbered here, so IDs are not the same as in the BED files.
+
 import os
 import csv
 from collections import defaultdict
@@ -100,15 +85,16 @@ for folder in tqdm(os.listdir(base_dir), desc="Processing genomes"):
 
     prt_files = [f for f in os.listdir(folder_path) if f.endswith(".prt") and not f.endswith("_defensefinder.prt")]
     if not prt_files:
-        print(f"No plain .prt file in: {folder}")
+        print(f"⚠️ No plain .prt file in: {folder}")
         continue
 
     for file in prt_files:
         total_attempted += 1
 
+        # --- Clean folder and file names ---
         base_name = file.replace(".prt", "")
         folder_clean = folder.replace(".fna", "").replace(".fasta", "").replace(".fa", "")
-        genome_name = folder_clean
+        genome_name = folder_clean  # use only clean folder name
 
         output_gff = os.path.join(output_dir, f"{genome_name}.gff")
 
@@ -137,16 +123,16 @@ for folder in tqdm(os.listdir(base_dir), desc="Processing genomes"):
                         if "ID=" in product:
                             product = product.split("ID=")[-1].split(";")[0]
 
-                        # Baseline: Pharokka annotation
+                        # === Start with Pharokka annotation if available ===
                         function = id_to_function.get(gene_id, "unknown_function")
 
-                        # pham cluster (first if multiple)
+                        # === Add pham cluster (take first if multiple) ===
                         clusters = cluster_map.get(gene_id, ["none"])
                         cluster_val = clusters[0]
                         if len(clusters) > 1:
                             ambiguous_log.write(f"{gene_id}\t{','.join(clusters)}\n")
 
-                        # PRIORITY: antidefense > orphan > dbAPIS > Pharokka
+                        # === PRIORITY: antidefense > orphan > APIS > Pharokka ===
                         if gene_id in antidefense_dict:
                             function = antidefense_dict[gene_id]
                         elif gene_id in orphan_dict:
@@ -174,7 +160,7 @@ for folder in tqdm(os.listdir(base_dir), desc="Processing genomes"):
                     for line in fasta:
                         out.write(line)
         else:
-            print(f"No FASTA found for: {base_name}")
+            print(f"⚠️ No FASTA found for: {base_name}")
             missing_fasta_log.write(f"{base_name}\n")
             missing_fasta_count += 1
 
@@ -185,9 +171,9 @@ ambiguous_log.close()
 duplicate_log.close()
 missing_fasta_log.close()
 
-print("\nGFF generation and annotation complete")
-print(f"Total .prt files attempted: {total_attempted}")
-print(f"GFFs written: {written_count}")
-print(f"Duplicates skipped: {skipped_due_to_dup} (see duplicate log)")
-print(f"Missing FASTAs: {missing_fasta_count} (see missing FASTA log)")
-print("Ambiguous phams per gene logged.")
+print("\n🎉 GFF Generation + Annotation Complete")
+print(f"🔢 Total .prt files attempted: {total_attempted}")
+print(f"✅ GFFs written: {written_count}")
+print(f"📝 Duplicates skipped: {skipped_due_to_dup} (see duplicate log)")
+print(f"⚠️ Missing FASTAs: {missing_fasta_count} (see missing FASTA log)")
+print("📄 Ambiguous phams per gene logged.")

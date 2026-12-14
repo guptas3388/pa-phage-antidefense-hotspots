@@ -1,35 +1,16 @@
 #!/usr/bin/env python3
-# -----------------------------------------------------------------------------
-# 05 - Designate anchor phams and assign their dominant function
-# Methods sections 2.2.8, 2.2.10, 2.2.11
+# Picks out the anchor phams (Methods 2.2.8, 2.2.10) and gives each one a
+# dominant function from Pharokka (Methods 2.2.11).
+# Anchor = pham next to a focal gene in >= 90 different genomes.
 #
-# Anchor phams are protein families occurring within 4 kb of a focal
-# (anti-defense, or anti-defense/orphan) gene in at least 90 DISTINCT phage
-# genomes. Each anchor pham is then assigned a dominant functional category from
-# its constituent genes' Pharokka annotations: a single informative annotation
-# accounting for 100% of instances is assigned directly; an informative
-# annotation accounting for >=10% is recorded as "related to"; otherwise the
-# pham is unassigned. Non-informative labels (unknown function, hypothetical
-# protein, NA) are excluded before this assignment.
-#
-# Usage:
-#   python 05_call_anchor_phams_min90genomes.py <network_genomes.tsv> \
-#          <pham_gene_functions.tsv> <out_prefix>
-#
-# Out: <out_prefix>_by_category.tsv, _by_annot.tsv, _by_phrog.tsv
-#
-# Note: the threshold applied here is 90 distinct genomes, matching Methods
-# 2.2.8. Earlier versions of this script wrote filenames and console messages
-# referring to 89 or 99; those labels were in error and have been corrected.
-# -----------------------------------------------------------------------------
+# Run with:  python 05_call_anchor_phams_min90genomes.py <network_genomes.tsv> \
+#                   <pham_gene_functions.tsv> <out_prefix>
+
 import sys
 import pandas as pd
 
 if len(sys.argv) != 4:
-    sys.exit(
-        "Usage: python 05_call_anchor_phams_min90genomes.py "
-        "<network_genomes.tsv> <pham_gene_functions.tsv> <out_prefix>"
-    )
+    sys.exit("❌ Usage: 05_call_anchor_phams_min90genomes.py <network_genomes.tsv> <pham_gene_functions.tsv> <out_prefix>")
 
 network_file = sys.argv[1]
 pham_func_file = sys.argv[2]
@@ -37,13 +18,15 @@ out_prefix = sys.argv[3]
 
 MIN_GENOMES = 90
 
-# === LOAD NETWORK (GENOME-BASED) ===
+# ==========================================
+# LOAD NETWORK (GENOME-BASED)
+# ==========================================
 df = pd.read_csv(network_file, sep="\t")
 
-# Each pham carries the same pham_n_genomes value repeated per focal gene
+# Each pham has the same pham_n_genomes repeated per AD gene
 pham_totals = (
     df.groupby("neighbouring_gene")["pham_n_genomes"]
-      .max()
+      .max()                      # safe: same value per pham
       .reset_index()
       .rename(columns={
           "neighbouring_gene": "pham",
@@ -51,20 +34,25 @@ pham_totals = (
       })
 )
 
+# Define anchors
 anchor_phams = (
     pham_totals[pham_totals["total_genomes"] >= MIN_GENOMES]
     .sort_values("total_genomes", ascending=False)
     .reset_index(drop=True)
 )
 
-print(f"Number of anchor phams (>={MIN_GENOMES} distinct genomes): {len(anchor_phams)}")
+print(f"Number of anchor phams (≥{MIN_GENOMES} genomes): {len(anchor_phams)}")
 
-# === LOAD PHAROKKA ANNOTATIONS ===
+# ==========================================
+# LOAD PHAROKKA ANNOTATIONS
+# ==========================================
 func_df = pd.read_csv(pham_func_file, sep="\t")
 
 NON_INFORMATIVE = {"unknown function", "hypothetical protein", "NA"}
 
-# === FUNCTION ASSIGNMENT ===
+# ==========================================
+# FUNCTION ASSIGNMENT
+# ==========================================
 def run_assignment(label_col, outfile):
     rows = []
 
@@ -114,6 +102,9 @@ def run_assignment(label_col, outfile):
     out_df.to_csv(outfile, sep="\t", index=False)
     print(f"Saved: {outfile}")
 
+# ==========================================
+# RUN MODES
+# ==========================================
 run_assignment("category", f"{out_prefix}_by_category.tsv")
 run_assignment("annot", f"{out_prefix}_by_annot.tsv")
 run_assignment("phrog", f"{out_prefix}_by_phrog.tsv")

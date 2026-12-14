@@ -1,22 +1,10 @@
 #!/usr/bin/env python3
-# -----------------------------------------------------------------------------
-# 07 - Render comparative locus diagrams for one anchor pham
-# Methods section 2.2.13
+# Makes the LoVis4u locus diagrams for one anchor pham (Methods 2.2.13).
+# Takes +/-2.5 kb around every occurrence of the pham, colours the anchor,
+# anti-defense genes, orphan genes and hypothetical proteins, then runs LoVis4u.
 #
-# Extracts +/-2.5 kb around every occurrence of a given anchor pham, writes
-# per-genome GFF subsets, builds a LoVis4u feature annotation file colouring
-# anchors, anti-defense genes, orphan genes and hypothetical proteins, and runs
-# LoVis4u to produce the comparative locus diagram.
-#
-# Usage:
-#   python 07_visualise_anchor_hotspots.py pham_8
-#   (or via 07_run_all_phams.sh for the full anchor set)
-#
-# In : annotated GFFs from script 02, annotated gene ID table with dbAPIS labels
-# Out: lovis_by_pham/<pham>/lovis4u_output/
-#
-# Paths below are absolute and must be edited for a new system.
-# -----------------------------------------------------------------------------
+# Run with:  python 07_visualise_anchor_hotspots.py pham_8
+
 import os
 import sys
 import pandas as pd
@@ -37,14 +25,15 @@ OUT_BASE = "lovis_by_pham"
 # ---------------------------------------- #
 
 # ---------------- Colours ---------------- #
-ANCHOR_COLOUR = "#0072B2"        # blue
-ANTI_DEFENCE_COLOUR = "#ff7f00"  # orange
-ORPHAN_COLOUR = "#CC338B"        # magenta
-UNKNOWN_COLOUR = "#636363"       # dark grey
-OTHER_COLOUR = "#000000"         # black
-BACKGROUND_GREY = "#bdbdbd"      # light grey
+ANCHOR_COLOUR       = "#0072B2"   # blue
+ANTI_DEFENCE_COLOUR = "#ff7f00"   # orange
+ORPHAN_COLOUR       = "#636363"   # dark grey
+UNKNOWN_COLOUR      = "#636363"   # dark grey
+OTHER_COLOUR        = "#000000"   # black
+BACKGROUND_GREY     = "#bdbdbd"   # light grey
 # ---------------------------------------- #
 
+# ---------------- Helpers ---------------- #
 def parse_attributes(attr):
     d = {}
     for p in attr.split(";"):
@@ -52,19 +41,20 @@ def parse_attributes(attr):
             k, v = p.split("=", 1)
             d[k] = v
     return d
+# ---------------------------------------- #
 
 # ---------------- Get pham ---------------- #
 if len(sys.argv) != 2:
-    sys.exit("Usage: python 07_visualise_anchor_hotspots.py <pham_id>")
+    sys.exit("❌ Usage: 07_visualise_anchor_hotspots.py <pham_id>")
 
 PHAM = sys.argv[1].strip()
 
 if not PHAM.startswith("pham_"):
-    sys.exit("Please provide a valid pham (e.g. pham_74)")
+    sys.exit("❌ Please provide a valid pham (e.g. pham_74)")
 
 phams = {PHAM}
 
-print(f"\nSelected anchor pham: {PHAM}")
+print(f"\n🧬 Selected anchor pham: {PHAM}")
 
 # ---------------- Load annotation table ---------------- #
 annot_df = pd.read_csv(ANNOT_TABLE, sep="\t")
@@ -75,7 +65,7 @@ ANNOT_LOOKUP = (
     .to_dict("index")
 )
 
-print(f"Loaded annotations for {len(ANNOT_LOOKUP)} genes")
+print(f"📖 Loaded annotations for {len(ANNOT_LOOKUP)} genes")
 
 # ---------------- Output dirs ---------------- #
 out_dir = os.path.join(OUT_BASE, PHAM)
@@ -93,7 +83,7 @@ for fname in tqdm(os.listdir(GFF_DIR), desc="Processing genomes"):
     genome_path = os.path.join(GFF_DIR, fname)
     cds = []
 
-    # Reset per genome: gene IDs are only unique within a genome
+    # RESET PER GENOME (CRITICAL FIX)
     seen_ids = set()
 
     with open(genome_path) as f:
@@ -118,7 +108,7 @@ for fname in tqdm(os.listdir(GFF_DIR), desc="Processing genomes"):
         continue
 
     start = max(1, min(g["start"] for g in hits) - FLANK)
-    end = max(g["end"] for g in hits) + FLANK
+    end   = max(g["end"] for g in hits) + FLANK
 
     out_path = os.path.join(gff_out, fname)
 
@@ -153,38 +143,38 @@ for fname in tqdm(os.listdir(GFF_DIR), desc="Processing genomes"):
 
                 # ---------------- Classification ---------------- #
                 if is_anchor:
-                    name = PHAM
+                    name   = PHAM
                     colour = ANCHOR_COLOUR
-                    show = 1
+                    show   = 1
 
                 elif annot:
-                    ann = annot["annotation"]
+                    ann   = annot["annotation"]
                     notes = annot["notes"].lower()
 
                     if notes in {"antidefense", "dbapis"}:
-                        name = ann
+                        name   = ann
                         colour = ANTI_DEFENCE_COLOUR
-                        show = 1
+                        show   = 1
 
                     elif notes == "orphan_gene":
-                        name = ann
+                        name   = ann
                         colour = ORPHAN_COLOUR
-                        show = 1
+                        show   = 1
 
                     elif notes == "unknown function":
-                        name = "hypothetical protein"
+                        name   = "hypothetical protein"
                         colour = UNKNOWN_COLOUR
-                        show = 1
+                        show   = 1
 
                     else:
-                        name = ann
+                        name   = ann
                         colour = OTHER_COLOUR
-                        show = 1
+                        show   = 1
 
                 else:
-                    name = "."
+                    name   = "."
                     colour = BACKGROUND_GREY
-                    show = 0
+                    show   = 0
 
                 feature_rows.append({
                     "feature_id": gene_id,
@@ -200,10 +190,10 @@ pd.DataFrame(feature_rows).drop_duplicates().to_csv(
     faf, sep="\t", index=False
 )
 
-print(f"Wrote feature annotation: {faf}")
+print(f"📝 Wrote feature annotation: {faf}")
 
 # ---------------- Run LoVis4u ---------------- #
-print("\nRunning LoVis4u...")
+print("\n🚀 Running LoVis4u...")
 os.chdir(out_dir)
 
 cmd = [
@@ -216,4 +206,4 @@ cmd = [
 
 subprocess.run(cmd, check=True)
 
-print("Done.")
+print("✅ Done.")

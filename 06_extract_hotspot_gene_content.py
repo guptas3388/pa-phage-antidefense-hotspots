@@ -1,36 +1,17 @@
 #!/usr/bin/env python3
-# -----------------------------------------------------------------------------
-# 06 - Extract gene content of anchor-centred genomic regions
-# Methods sections 2.2.9 and 2.2.12
+# Pulls out all the genes around each anchor pham occurrence and their distance
+# from the anchor (Methods 2.2.9 at 4 kb, Methods 2.2.12 at 2.5 kb).
 #
-# For every occurrence of each anchor pham, retrieves all CDS features within a
-# given window and records edge-to-edge distance from the anchor. Used both for
-# the initial +/-4 kb characterisation (Methods 2.2.9) and for the compact
-# +/-2.5 kb hotspot definition (Methods 2.2.12); the window is set on the
-# command line so one script covers both.
-#
-# Usage:
-#   python 06_extract_hotspot_gene_content.py <anchor_table.tsv> <window_bp> <out_dir>
-#
-#   Methods 2.2.9  : window 4000
-#   Methods 2.2.12 : window 2500
-#
-# In : anchor pham table from script 05, annotated GFFs from script 02
-# Out: <out_dir>/<pham>_content.tsv
-#
-# The GFF directory path below is absolute and must be edited for a new system.
-# -----------------------------------------------------------------------------
+# Run with:  python 06_extract_hotspot_gene_content.py <anchor_table.tsv> <window> <out_dir>
+
 import os
 import sys
 import pandas as pd
 
 if len(sys.argv) != 4:
-    sys.exit(
-        "Usage: python 06_extract_hotspot_gene_content.py "
-        "<anchor_table.tsv> <window_bp> <out_dir>"
-    )
+    sys.exit("❌ Usage: 06_extract_hotspot_gene_content.py <anchor_table.tsv> <window> <out_dir>")
 
-anchor_table = sys.argv[1]
+high_pham_file = sys.argv[1]
 WINDOW = int(sys.argv[2])
 output_dir = sys.argv[3]
 
@@ -41,17 +22,22 @@ gff_dir = (
 
 os.makedirs(output_dir, exist_ok=True)
 
-# === LOAD ANCHOR PHAMS ===
-print("\nLoading anchor phams...")
+# =============================
+# LOAD HIGH-COUNT PHAMS
+# =============================
+print("\n🔍 Loading anchor phams...")
 
-hp = pd.read_csv(anchor_table, sep="\t")
-high_phams = set(hp["pham"].astype(str).tolist())
+hp = pd.read_csv(high_pham_file, sep="\t")
+raw_phams = hp["pham"].astype(str).tolist()
 
-print(f"Total anchor phams loaded: {len(high_phams)}")
-print(f"Window: +/-{WINDOW} bp")
+high_phams = set(raw_phams)
+print(f"➡ Total anchor phams loaded: {len(high_phams)}")
+print(f"➡ Window: ±{WINDOW} bp")
 
-# === LOAD ALL GFF GENES ===
-print("\nLoading all GFF coordinates...")
+# =============================
+# LOAD ALL GFF GENES
+# =============================
+print("\n🔍 Loading all GFF coordinates...")
 
 gene_coords = {}
 pham_locations = {}
@@ -76,9 +62,9 @@ for fname in os.listdir(gff_dir):
                 continue
 
             start = int(fields[3])
-            end = int(fields[4])
+            end   = int(fields[4])
             strand = fields[6]
-            attrs = fields[8]
+            attrs  = fields[8]
 
             if "ID=" not in attrs:
                 continue
@@ -107,30 +93,34 @@ for fname in os.listdir(gff_dir):
                     (genome, start, end, gid)
                 )
 
-print(f"Unique phams seen in GFFs: {len(all_gff_phams)}")
+print(f"➡ Unique phams seen in GFFs: {len(all_gff_phams)}")
 
-# === SANITY CHECK ===
-print("\nSanity check of anchor phams:")
+# =============================
+# SANITY CHECK
+# =============================
+print("\n🧪 Sanity check of anchor phams:")
 
 found = high_phams & all_gff_phams
 missing = high_phams - all_gff_phams
 
-print(f"Anchor phams found in GFFs: {len(found)}")
-print(f"Anchor phams NOT found in GFFs: {len(missing)}")
+print(f"✔ Anchor phams found in GFFs: {len(found)}")
+print(f"⚠ Anchor phams NOT found in GFFs: {len(missing)}")
 
 if missing:
-    print("Missing examples:", list(missing)[:10])
+    print("⚠ Missing examples:", list(missing)[:10])
 
-# === PROCESS EACH PHAM ===
-print("\nProcessing pham neighbourhoods...")
+# =============================
+# PROCESS EACH PHAM
+# =============================
+print("\n🧩 Processing pham neighbourhoods...")
 
 for pham in sorted(high_phams):
 
     if pham not in pham_locations:
         if pham not in all_gff_phams:
-            print(f"{pham}: not found in any GFF (naming mismatch or absent).")
+            print(f"   ❌ {pham} not found in any GFF (naming mismatch or absent).")
         else:
-            print(f"{pham}: found in GFFs but never matched as anchor.")
+            print(f"   ❌ {pham} found in GFFs but never matched as anchor.")
         continue
 
     instances = pham_locations[pham]
@@ -141,16 +131,18 @@ for pham in sorted(high_phams):
     for genome, p_start, p_end, p_gid in instances:
 
         window_start = p_start - WINDOW
-        window_end = p_end + WINDOW
+        window_end   = p_end + WINDOW
 
         for g in gene_coords.get(genome, []):
 
+            # exclude the pham gene itself
             if g["gene_id"] == p_gid:
                 continue
 
             if g["end"] < window_start or g["start"] > window_end:
                 continue
 
+            # compute distance (edge-to-edge)
             distance = min(
                 abs(g["start"] - p_end),
                 abs(g["end"] - p_start)
@@ -185,6 +177,6 @@ for pham in sorted(high_phams):
     ])
 
     df.to_csv(out_path, sep="\t", index=False)
-    print(f"{pham}: wrote {len(df)} neighbouring genes to {out_path}")
+    print(f"   → Wrote {len(df)} neighbouring genes to {out_path}")
 
-print("\nDone - content extraction complete.\n")
+print("\n🎉 DONE — content extraction complete\n")

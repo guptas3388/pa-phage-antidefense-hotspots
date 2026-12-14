@@ -1,22 +1,10 @@
 #!/usr/bin/env python3
-# -----------------------------------------------------------------------------
-# 03 - Remove focal-focal gene pairs from neighbourhood output
-# Methods section 2.2.7
-#
-# BEDTools window output pairs each focal (anti-defense) gene with every CDS
-# within the specified window. Where two focal genes lie near each other this
-# produces focal-focal pairs, which are not informative for characterising the
-# surrounding genomic context. This script removes them.
-#
-# In : genes_within_4kb_of_antidefense.bed  (BEDTools window output)
-# Out: filtered_genes_within_4kb_of_antidefense.bed
-#
-# Note: the original filename of this script referred to 5 kb; it operates on
-# the 4 kb window files used throughout Chapter 2.
-# -----------------------------------------------------------------------------
+# Removes focal-focal pairs from the bedtools window output (Methods 2.2.7).
+# i.e. drops rows where the neighbouring gene is itself an anti-defense gene.
+
 import pandas as pd
 
-# Load focal gene IDs
+# Load focal gene IDs (genes_within_4kb_of_antidefense.bed)
 focal_ids = set()
 with open("genes_within_4kb_of_antidefense.bed") as f:
     for line in f:
@@ -27,13 +15,14 @@ with open("genes_within_4kb_of_antidefense.bed") as f:
 # Load bedtools window result
 df = pd.read_csv("genes_within_4kb_of_antidefense.bed", sep="\t", header=None)
 
-# Extract IDs from col4 (gene A) and col10 (gene B)
-col4_ids = df[3].str.split(";").str[0]
-col10_ids = df[9].str.split(";").str[0]
+# Extract IDs from col4 and col10
+col4_ids = df[3].str.split(";").str[0]  # A gene ID
+col10_ids = df[9].str.split(";").str[0]  # B gene ID
 
-# Keep only rows where gene B is NOT itself a focal gene
+# Keep only rows where B gene is NOT a focal gene
 filtered_df = df[~col10_ids.isin(focal_ids)]
 
+# Save
 filtered_df.to_csv("filtered_genes_within_4kb_of_antidefense.bed", sep="\t", header=False, index=False)
 
-print(f"Saved {len(filtered_df)} rows (removed {len(df) - len(filtered_df)} focal-focal pairs)")
+print(f"✅ Saved {len(filtered_df)} rows (removed {len(df) - len(filtered_df)} focal–focal pairs)")

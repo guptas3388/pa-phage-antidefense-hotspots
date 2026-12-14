@@ -1,16 +1,13 @@
 #!/bin/bash
 #SBATCH --partition=defq
-#SBATCH --job-name=lovis4u_anchor_hotspots
+#SBATCH --job-name=lovis4u
 #SBATCH --time=48:00:00
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=40000
 #SBATCH --output=lovis4u-%j.out
 
-# -----------------------------------------------------------------------------
-# 07 driver - render locus diagrams for every anchor pham (Methods 2.2.13)
-# Pham list as used for the figures in Chapter 2.
-# -----------------------------------------------------------------------------
+# Runs 07 over all the anchor phams (Methods 2.2.13).
 
 python 07_visualise_anchor_hotspots.py pham_8
 python 07_visualise_anchor_hotspots.py pham_25
